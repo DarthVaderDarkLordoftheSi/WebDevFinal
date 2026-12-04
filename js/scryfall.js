@@ -13,7 +13,7 @@ import { trimCard } from './cards.js';
 const API = 'https://api.scryfall.com';
 const GAP_MS = 100;
 const RETRY_DELAY_MS = 1000;
-const CACHE_PREFIX = 'mtgguess:v1:';
+const CACHE_PREFIX = 'mtgguess:v2:'; // bump when trimCard keeps new fields
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const memoryCache = new Map();

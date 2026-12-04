@@ -21,7 +21,8 @@ node tests/play-test.mjs
 
 ## How it works
 
-1. **Phase 1: color and card type** (shuffled order). Answers are stored with no API calls. Colors use binary-search group questions ("Is it white or blue, either one counts?"). A "No" rules out a whole group, and when only one color can be left it's inferred without asking.
+1. **Phase 1: card type, then color.** Answers are stored with no API calls. Colors use binary-search group questions ("Is it white or blue, either one counts?"). A "No" rules out a whole group, and when only one color can be left it's inferred without asking.
+   - **Lands** are all colorless with mana value 0, so once the card is known to be a land, the color questions are replaced by the same search over **the mana it makes** (Scryfall's `produces:` and `produced_mana`): "any color?", "colored mana at all?", then "white or blue mana?" and so on. Land-specific questions (basic, enters tapped, "unless you control…", life payment, manland) join the scored phase.
 2. **First-print year.** A binary search using Scryfall counts. `year<Y` matches a card if any printing is older than Y, which is the same as "first printed before Y", so reprints don't break the search.
 3. **Scored questions.** Every candidate question gets a "Yes share", and the game asks one of the questions closest to 50/50. Keyword and subtype questions are **generated from the cards still in the running**, not written by hand.
    - **Remote mode** (more than 175 matches): each answer becomes part of the Scryfall query. Splits are estimated from the 175 most popular matches, which come back free with every search.
@@ -48,7 +49,7 @@ Y = yes, N = no, D = don't know, P = probably, O = probably not, U = undo.
 
 ## Known limits (v0.1)
 
-- **Not yet checked against the live API** (the build environment couldn't reach Scryfall; logic was tested with the offline stand-in). The first thing to do on the live site is confirm these searches: `-(c:w OR c:u)`, `-(year<2012)`, `o:"add {"`, and the `*` power/toughness query (PLAN.md 3.3).
+- **Not yet checked against the live API** (the build environment couldn't reach Scryfall; logic was tested with the offline stand-in). The first thing to do on the live site is confirm these searches: `-(c:w OR c:u)`, `-(year<2012)`, `o:"add {"`, `produces:g` (land mana), and the `*` power/toughness query (PLAN.md 3.3).
 - Set/debut-set templates, the "What was your card?" contradiction explainer, and keyboard focus polish are still to come.
 
 ## Credits

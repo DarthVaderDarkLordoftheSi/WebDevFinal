@@ -51,6 +51,15 @@ export function hasStarPT(card) {
   return /\*/.test(`${power(card) ?? ''}${toughness(card) ?? ''}`);
 }
 
+/**
+ * Mana symbols the card can produce, from Scryfall's `produced_mana`
+ * (e.g. ["G","U"] for Breeding Pool, ["C"] for Sol Ring). Lands are all
+ * colorless, so this is how land questions tell them apart.
+ */
+export function producedManaOf(card) {
+  return card.produced_mana ?? [];
+}
+
 /** Lower-cased keyword list, e.g. ["flying", "first strike"]. */
 export function keywordsOf(card) {
   return (card.keywords ?? []).map(k => k.toLowerCase());
@@ -92,6 +101,7 @@ export function trimCard(card) {
     ...pickFace(card),
     cmc: card.cmc,
     keywords: card.keywords,
+    produced_mana: card.produced_mana,
     edhrec_rank: card.edhrec_rank,
     set_name: card.set_name,
     released_at: card.released_at,

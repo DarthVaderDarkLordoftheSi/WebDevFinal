@@ -3,8 +3,9 @@
  * whole game can be played from the console or a test script.
  *
  * Flow (broad to specific, see PLAN.md):
- *   1. Phase 1 — color and card type, in a shuffled order. Answers are only
- *      stored; no API calls yet. Colors use binary-search group questions.
+ *   1. Phase 1 — card type first, then color (or, for a land, the colors
+ *      of mana it makes). Answers are only stored; no API calls yet.
+ *      Colors use binary-search group questions.
  *   2. Year — binary search on first-print year, using Scryfall counts.
  *   3. Scored — the question that best splits the remaining cards.
  *      While more than 175 cards remain ("remote mode") every answer becomes
@@ -43,14 +44,13 @@ const sum = arr => arr.reduce((t, x) => t + x, 0);
 /** Starting likelihood of a card before any answers: popular cards are more likely. */
 export const prior = card => 1 / Math.sqrt(popularityRank(card));
 
-/** Fisher–Yates shuffle using the given random function. */
-function shuffle(list, rng) {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
+/** Progress of one color search (card colors, or a land's mana colors). */
+function newColorSearch() {
+  return {
+    colorless: null, multi: null,
+    known: { W: null, U: null, B: null, R: null, G: null },
+    pending: null           // queue of color groups still to test
+  };
 }
 
 /** A fresh, plain-data game state (plain data so Undo can copy it). */
@@ -58,12 +58,12 @@ function newState(rng, opts) {
   return {
     phase: 'phase1',        // phase1 | year | scored | guess | won | stumped
     mode: 'none',           // none (no API calls yet) | remote | local
-    phase1Order: shuffle(['color', 'type'], rng),
-    color: {
-      colorless: null, multi: null,
-      known: { W: null, U: null, B: null, R: null, G: null },
-      pending: null         // queue of color groups still to test
-    },
+    // Type comes first so the game knows whether the card is a land before
+    // asking about color: every land is colorless, so lands are asked about
+    // the mana they make instead.
+    phase1Order: ['type', 'color'],
+    color: newColorSearch(),
+    landMana: { ...newColorSearch(), anyColor: null, multi: 'skip' },
     type: { answers: {} },
     year: { lo: opts.firstYear, hi: new Date().getFullYear() + 1, asked: 0, done: false },
     constraints: [],        // { id, query, positive, soft, ignored }
@@ -101,7 +101,11 @@ export function buildQuery(state) {
  * the group is split in half and tested again; a "No" rules the whole
  * group out. If the first half of a split is "No", the second half must
  * contain a color, so a single remaining color can be inferred without
- * asking. For a mono-colored card, the first confirmed color ends it. */
+ * asking. For a mono-colored card, the first confirmed color ends it.
+ *
+ * Lands reuse the same search with the prefix "pm" (produced mana):
+ * "any color?" first, then "colored mana at all?" in place of
+ * "colorless?", and no multicolored question (many lands make two colors). */
 
 function setColor(c, letter, value) {
   c.known[letter] = value;
@@ -117,9 +121,17 @@ function settleGroup(c, item, foundColor) {
   if (sibling) sibling.must = !foundColor;
 }
 
-/** Next color question id, or null when colors are settled. */
-function nextColorQuestion(c) {
-  if (c.colorless === null) return 'col:none';
+/**
+ * Next color question id, or null when colors are settled.
+ * @param {object} c the color search (state.color or state.landMana)
+ * @param {'col'|'pm'} prefix card colors, or a land's mana colors
+ */
+function nextColorQuestion(c, prefix) {
+  if (prefix === 'pm') {
+    if (c.anyColor === null) return 'pm:any';
+    if (c.anyColor === true) return null;
+  }
+  if (c.colorless === null) return prefix === 'pm' ? 'pm:colored' : 'col:none';
   if (c.colorless === true) return null;
   if (c.multi === null) return 'col:multi';
   if (!c.pending) c.pending = [{ group: 'WU', pairId: 'root' }, { group: 'BRG', pairOf: 'root', must: false }];
@@ -142,7 +154,7 @@ function nextColorQuestion(c) {
       c.pending.unshift(...splitGroup(open));
       continue;
     }
-    return `col:${open.join('')}`;
+    return `${prefix}:${open.join('')}`;
   }
   return null;
 }
@@ -151,8 +163,11 @@ function applyColorAnswer(c, id, answer) {
   const dontKnow = answer === 'dontKnow';
   if (id === 'col:none') { c.colorless = dontKnow ? 'skip' : isYes(answer); return; }
   if (id === 'col:multi') { c.multi = dontKnow ? 'skip' : isYes(answer); return; }
+  if (id === 'pm:any') { c.anyColor = dontKnow ? 'skip' : isYes(answer); return; }
+  // "Does it make colored mana?" — a No means colorless-only (or no mana).
+  if (id === 'pm:colored') { c.colorless = dontKnow ? 'skip' : !isYes(answer); return; }
 
-  const letters = [...id.slice(4)];
+  const letters = [...id.slice(id.indexOf(':') + 1)];
   const item = c.pending.shift();
   if (dontKnow) { settleGroup(c, item, true); return; }  // unknown: don't force the sibling
   if (!isYes(answer)) {
@@ -231,11 +246,13 @@ export class Game {
       s.constraints.push({ id, query: questionFromId(id).query, positive, soft: false, ignored: false });
       s.asked.push(id);
     };
-    if (sel.colorless) add('col:none', true);
+    // For a land the color boxes mean the mana it makes, since lands are colorless.
+    const prefix = sel.types.includes('land') ? 'pm' : 'col';
+    if (sel.colorless) add(prefix === 'pm' ? 'pm:colored' : 'col:none', prefix !== 'pm');
     else {
-      sel.colors.forEach(l => add(`col:${l}`, true));
+      sel.colors.forEach(l => add(`${prefix}:${l}`, true));
       if (sel.exactColors) {
-        Object.keys(COLOR_NAMES).filter(l => !sel.colors.includes(l)).forEach(l => add(`col:${l}`, false));
+        Object.keys(COLOR_NAMES).filter(l => !sel.colors.includes(l)).forEach(l => add(`${prefix}:${l}`, false));
       }
     }
     sel.types.forEach(t => add(t === 'legendary' ? 'legendary' : `type:${t}`, true));
@@ -272,6 +289,7 @@ export class Game {
 
     if (s.phase === 'phase1') {
       if (q.category === 'color') applyColorAnswer(s.color, id, answer);
+      else if (q.category === 'mana') applyColorAnswer(s.landMana, id, answer);
       else applyTypeAnswer(s.type, id, answer);
       if (!dontKnow) this.addConstraint(id, q, answer);
     } else if (s.mode === 'remote') {
@@ -348,7 +366,10 @@ export class Game {
     const s = this.state;
     if (s.phase === 'phase1') {
       for (const category of s.phase1Order) {
-        const id = category === 'color' ? nextColorQuestion(s.color) : nextTypeQuestion(s.type);
+        const isLand = s.type.answers['type:land'] === true;
+        const id = category === 'type' ? nextTypeQuestion(s.type)
+          : isLand ? nextColorQuestion(s.landMana, 'pm')
+          : nextColorQuestion(s.color, 'col');
         if (id) return this.ask(id, 'Phase 1: built-in properties, stored without any API calls.');
       }
       s.phase = 'year';

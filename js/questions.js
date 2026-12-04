@@ -14,7 +14,7 @@
  */
 import {
   typeLine, oracleText, colorsOf, power, toughness, num,
-  hasStarPT, keywordsOf, subtypesOf
+  hasStarPT, keywordsOf, subtypesOf, producedManaOf
 } from './cards.js';
 
 /** Applied to every search: real paper Magic cards, no Un-set joke cards. */
@@ -44,6 +44,42 @@ function colorGroupQuestion(letters) {
     text: `Is your card ${joinOr(names)}${anyNote}?`,
     query: list.map(l => `c:${l.toLowerCase()}`).join(' OR '),
     test: card => colorsOf(card).some(c => list.includes(c))
+  };
+}
+
+/**
+ * Land mana, asked instead of color once the card is known to be a land.
+ * Every land's color is colorless, so lands are told apart by the mana
+ * they make (Scryfall's `produces:` search and `produced_mana` field).
+ *   pm:any     — "any color" lands (Command Tower, City of Brass)
+ *   pm:colored — makes colored mana at all (No = colorless-only or no mana)
+ *   pm:WU      — group question, same binary search as colors
+ */
+function landManaQuestion(value) {
+  if (value === 'any') {
+    return {
+      id: 'pm:any', category: 'mana',
+      text: 'Can your land make mana of any color (like Command Tower)?',
+      query: 'o:"mana of any color"',
+      test: card => oracleText(card).includes('mana of any color')
+    };
+  }
+  const letters = value === 'colored' ? Object.keys(COLOR_NAMES) : [...value];
+  const query = letters.map(l => `produces:${l.toLowerCase()}`).join(' OR ');
+  const test = card => producedManaOf(card).some(m => letters.includes(m));
+  if (value === 'colored') {
+    return {
+      id: 'pm:colored', category: 'mana',
+      text: 'Does your land make colored mana (not just colorless, or none)?',
+      query, test
+    };
+  }
+  const names = letters.map(l => COLOR_NAMES[l]);
+  const anyNote = letters.length > 1 ? ` (${letters.length === 2 ? 'either' : 'any'} one counts)` : '';
+  return {
+    id: `pm:${value}`, category: 'mana',
+    text: `Can your land make ${joinOr(names)} mana${anyNote}?`,
+    query, test
   };
 }
 
@@ -132,7 +168,31 @@ const RULES_TEXT = [
   ['mana', 'Does it add mana?', 'add {']
 ];
 
+/**
+ * Land questions: [id, question text, rules-text phrases (any one matches)].
+ * Written as rules-text searches so the Scryfall query and the local test
+ * check exactly the same words.
+ */
+const LAND_TEXT = [
+  ['tapped', 'Can your land enter the battlefield tapped?', ['enters tapped', 'enters the battlefield tapped']],
+  ['unless', 'Does it check what else you control (like "unless you control a Plains")?', ['unless you control']],
+  ['life', 'Does it cost you life or deal damage to you?', ['pay 1 life', 'pay 2 life', 'damage to you']],
+  ['becomes', 'Can it become a creature (a "manland")?', ['becomes a']]
+];
+// Fetch lands are caught by the "search your library" rules-text question,
+// and cycling lands by the keyword template, so neither is repeated here.
+
 const STATIC_QUESTIONS = [
+  {
+    id: 'land:basic', category: 'land',
+    text: 'Is it a basic land?', query: 't:basic',
+    test: card => typeLine(card).includes('basic')
+  },
+  ...LAND_TEXT.map(([id, text, phrases]) => ({
+    id: `land:${id}`, category: 'land', text,
+    query: phrases.map(p => `o:"${p}"`).join(' OR '),
+    test: card => phrases.some(p => oracleText(card).includes(p))
+  })),
   {
     id: 'legendary', category: 'type',
     text: 'Is your card legendary?', query: 't:legendary',
@@ -180,6 +240,7 @@ export function questionFromId(id) {
       if (value === 'none') return { id, category: 'color', text: 'Is your card colorless?', query: 'c:c', test: c => colorsOf(c).length === 0 };
       if (value === 'multi') return { id, category: 'color', text: 'Is your card multicolored?', query: 'c:m', test: c => colorsOf(c).length >= 2 };
       return colorGroupQuestion(value);
+    case 'pm': return landManaQuestion(value);
     case 'type': return typeQuestion(value);
     case 'year': return yearQuestion(Number(value));
     case 'mv': case 'pow': case 'tou': return thresholdQuestion(prefix, Number(value));

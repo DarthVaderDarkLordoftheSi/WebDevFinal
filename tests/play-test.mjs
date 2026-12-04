@@ -51,6 +51,15 @@ for (const localLimit of [175, 1]) {
 console.log('\n== Supreme Verdict, full path (remote mode) ==');
 await play(TEST_CARDS[0], { localLimit: 1, log: true });
 
+console.log('\n== Lands are asked about the mana they make, not color ==');
+{
+  const fountain = TEST_CARDS.find(c => c.name === 'Hallowed Fountain');
+  const r = await play(fountain, { localLimit: 1, log: true });
+  const askedColor = r.game.state.log.some(e => /^Is your card (colorless|multicolored|white|blue|black|red|green)/.test(e.text));
+  check(r.phase === 'won', 'Hallowed Fountain is guessed');
+  check(!askedColor, 'no card-color questions for a land');
+}
+
 console.log('\n== One wrong answer in local mode still recovers ==');
 const lie = await play(TEST_CARDS[0], {
   localLimit: 175, lieOnQuestion: 0, log: true,

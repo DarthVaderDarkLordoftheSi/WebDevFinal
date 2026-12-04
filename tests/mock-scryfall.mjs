@@ -1,10 +1,10 @@
 /**
  * mock-scryfall.mjs — a tiny offline stand-in for the Scryfall API, used by
  * tests/play-test.mjs. It understands only the search syntax this game
- * produces: c:, t:, is:permanent, year<, mv/pow/tou comparisons, pow>tou,
+ * produces: c:, t:, is:permanent, produces:, year<, mv/pow/tou comparisons, pow>tou,
  * keyword:, o:"...", !"name", OR, parentheses and "-" for negation.
  */
-import { typeLine, oracleText, colorsOf, power, toughness, num, keywordsOf } from '../js/cards.js';
+import { typeLine, oracleText, colorsOf, power, toughness, num, keywordsOf, producedManaOf } from '../js/cards.js';
 
 /** Splits a query into tokens: ( ) - OR and terms (quoted parts kept whole). */
 function tokenize(q) {
@@ -48,6 +48,7 @@ function matchTerm(term, card) {
     if (m[1] === 'm') return colors.length >= 2;
     return colors.includes(m[1].toUpperCase());
   }
+  if ((m = term.match(/^produces:([wubrgc])$/))) return producedManaOf(card).includes(m[1].toUpperCase());
   if ((m = term.match(/^t:(.+)$/))) return typeLine(card).includes(unquote(m[1]).toLowerCase());
   if ((m = term.match(/^year<(\d+)$/))) return card.first_year < Number(m[1]);
   if ((m = term.match(/^(mv|pow|tou)(>=|=)(\d+)$/))) {
