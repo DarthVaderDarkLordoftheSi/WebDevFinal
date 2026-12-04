@@ -57,7 +57,15 @@ function matchTerm(term, card) {
     return m[2] === '>=' ? v >= Number(m[3]) : v === Number(m[3]);
   }
   if ((m = term.match(/^keyword:(.+)$/))) return keywordsOf(card).includes(unquote(m[1]).toLowerCase());
-  if ((m = term.match(/^o:(.+)$/))) return oracleText(card).includes(unquote(m[1]).toLowerCase());
+  if ((m = term.match(/^o:(.+)$/))) {
+    const phrase = unquote(m[1]).toLowerCase();
+    // A single word matches whole words only, the way the word questions are meant.
+    if (/^[a-z']+$/.test(phrase)) {
+      const text = oracleText(card);
+      return new RegExp(`(^|[^a-z'])${phrase}($|[^a-z'])`).test(text.split((card.name ?? '').toLowerCase()).join(' '));
+    }
+    return oracleText(card).includes(phrase);
+  }
   throw new Error(`Mock Scryfall does not understand: ${term}`);
 }
 

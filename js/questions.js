@@ -147,6 +147,40 @@ function subtypeQuestion(subtype) {
   };
 }
 
+/**
+ * Rules-text word template, e.g. "word:return". A last-resort question for
+ * cards that differ only in text no hand-written question covers (Simic
+ * Growth Chamber vs. other tapped green-blue lands).
+ */
+function wordQuestion(word) {
+  const pattern = new RegExp(`(^|[^a-z'])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z'])`);
+  return {
+    id: `word:${word}`, category: 'word',
+    text: `Does its rules text use the word "${word}"?`,
+    query: `o:"${word}"`,
+    test: card => pattern.test(textWithoutName(card))
+  };
+}
+
+/** Rules text with the card's own name removed, so "Wasteland" isn't a clue word. */
+function textWithoutName(card) {
+  let text = oracleText(card);
+  for (const part of (card.name ?? '').toLowerCase().split(' // ')) text = text.split(part).join(' ');
+  return text;
+}
+
+/** Common words that never tell cards apart. */
+const STOPWORDS = new Set(('that this with from into onto your their they them then than when whenever where while ' +
+  'each until turn target control controls card cards have have has would could also another other ' +
+  'those these only gets enters battlefield mana spell spells player players opponent opponents ' +
+  'creature creatures land lands it\'s its was were been being does more less any one two three').split(' '));
+
+/** Distinct words of four or more letters in a card's rules text. */
+function wordsOf(card) {
+  const words = textWithoutName(card).match(/[a-z][a-z']{3,}/g) ?? [];
+  return new Set(words.filter(w => !STOPWORDS.has(w)));
+}
+
 /* ---------- Hand-written questions ---------- */
 
 /** Rules-text questions: [id, question text, phrase searched in the rules text]. */
@@ -246,6 +280,7 @@ export function questionFromId(id) {
     case 'mv': case 'pow': case 'tou': return thresholdQuestion(prefix, Number(value));
     case 'kw': return keywordQuestion(value);
     case 'sub': return subtypeQuestion(value);
+    case 'word': return wordQuestion(value);
     default: throw new Error(`Unknown question id: ${id}`);
   }
 }
@@ -254,9 +289,11 @@ export function questionFromId(id) {
  * Candidate questions for the scored phase: the fixed bank plus template
  * questions generated from the cards currently in the running.
  * @param {object[]} cards the current sample or pool
+ * @param {{words?: boolean}} [options] words: also generate rules-text word
+ *   questions (local mode only, where the whole pool is known)
  * @returns {object[]} question objects (all have a `test`)
  */
-export function scoredCandidates(cards) {
+export function scoredCandidates(cards, { words = false } = {}) {
   const generated = [];
   const tally = new Map();
   for (const card of cards) {
@@ -268,6 +305,17 @@ export function scoredCandidates(cards) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 40)
     .forEach(([id]) => generated.push(questionFromId(id)));
+
+  if (words) {
+    // Words that appear on some but not all of the cards (60 most common).
+    const counts = new Map();
+    cards.forEach(card => wordsOf(card).forEach(w => counts.set(w, (counts.get(w) ?? 0) + 1)));
+    [...counts.entries()]
+      .filter(([, n]) => n < cards.length)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 60)
+      .forEach(([w]) => generated.push(questionFromId(`word:${w}`)));
+  }
 
   return [...STATIC_QUESTIONS, ...THRESHOLD_IDS.map(questionFromId), ...generated];
 }

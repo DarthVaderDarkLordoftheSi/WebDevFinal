@@ -34,6 +34,7 @@ const DEFAULTS = {
   maxWrongGuesses: 5,
   guessConfidence: 0.6,  // keep asking until one card reaches this probability
   maxYearQuestions: 4,
+  wordQuestions: true,   // generate rules-text word questions in local mode
   firstYear: 1993
 };
 
@@ -491,13 +492,17 @@ export class Game {
     // Local splits are exact, so even a 0.5% slice is worth asking about when
     // nothing better is left; remote splits are estimates from a sample.
     const floor = s.mode === 'local' ? 0.005 : 0.02;
-    for (const q of [...extra, ...scoredCandidates(cards)]) {
+    const local = s.mode === 'local';
+    for (const q of [...extra, ...scoredCandidates(cards, { words: local && this.opts.wordQuestions })]) {
       if (blocked(q)) continue;
       let yesWeight = 0;
       cards.forEach((card, i) => { if (q.test(card)) yesWeight += weights[i]; });
       const split = yesWeight / total;
       if (split < floor || split > 1 - floor) continue;
-      scored.push({ id: q.id, text: q.text, split, score: Math.abs(0.5 - split) });
+      // Rules-text word questions are a last resort: they only win when they
+      // split clearly better than every regular question.
+      const penalty = q.category === 'word' ? 0.15 : 0;
+      scored.push({ id: q.id, text: q.text, split, score: Math.abs(0.5 - split) + penalty });
     }
     scored.sort((a, b) => a.score - b.score);
     s.candidates = scored.slice(0, 6);
