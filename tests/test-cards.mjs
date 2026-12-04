@@ -1,0 +1,50 @@
+/**
+ * test-cards.mjs — a small hand-made card list for offline tests.
+ * Rules text is shortened, and `edhrec_rank` values are made up for testing
+ * (real games use Scryfall's live ranks). `first_year` stands in for
+ * Scryfall's year search.
+ */
+const card = (name, type_line, colors, cmc, oracle_text, first_year, edhrec_rank, extra = {}) =>
+  ({ name, type_line, colors, cmc, oracle_text, first_year, edhrec_rank, keywords: [], ...extra });
+
+export const TEST_CARDS = [
+  card('Supreme Verdict', 'Sorcery', ['W', 'U'], 4, "This spell can't be countered.\nDestroy all creatures.", 2012, 900),
+  card('Wrath of God', 'Sorcery', ['W'], 4, "Destroy all creatures. They can't be regenerated.", 1993, 600),
+  card('Damnation', 'Sorcery', ['B'], 4, "Destroy all creatures. They can't be regenerated.", 2007, 700),
+  card('Anger of the Gods', 'Sorcery', ['R'], 3, 'Anger of the Gods deals 3 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead.', 2013, 1500),
+  card('Counterspell', 'Instant', ['U'], 2, 'Counter target spell.', 1993, 150),
+  card('Mana Leak', 'Instant', ['U'], 2, 'Counter target spell unless its controller pays {3}.', 1998, 2500),
+  card('Lightning Bolt', 'Instant', ['R'], 1, 'Lightning Bolt deals 3 damage to any target.', 1993, 200),
+  card("Sphinx's Revelation", 'Instant', ['W', 'U'], 3, 'You gain X life and draw X cards.', 2012, 1200),
+  card('Azorius Charm', 'Instant', ['W', 'U'], 2, "Choose one —\n• You gain life equal to the total power of attacking creatures.\n• Draw a card.\n• Put target attacking or blocking creature on top of its owner's library.", 2012, 3000),
+  card('Brainstorm', 'Instant', ['U'], 1, 'Draw three cards, then put two cards from your hand on top of your library in any order.', 1995, 250),
+  card('Swords to Plowshares', 'Instant', ['W'], 1, 'Exile target creature. Its controller gains life equal to its power.', 1993, 100),
+  card('Path to Exile', 'Instant', ['W'], 1, 'Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.', 2009, 300),
+  card('Thoughtseize', 'Sorcery', ['B'], 1, 'Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life.', 2008, 1100),
+  card('Cultivate', 'Sorcery', ['G'], 3, 'Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.', 2010, 50),
+  card('Lingering Souls', 'Sorcery', ['W'], 3, 'Create two 1/1 white Spirit creature tokens with flying.\nFlashback {1}{B}', 2012, 2000, { keywords: ['Flashback'] }),
+  card('Detention Sphere', 'Enchantment', ['W', 'U'], 3, 'When Detention Sphere enters, you may exile another target nonland permanent not named Detention Sphere and all other permanents with that name.', 2012, 1800),
+  card('Rhystic Study', 'Enchantment', ['U'], 3, 'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.', 2000, 20),
+  card('Sol Ring', 'Artifact', [], 1, '{T}: Add {C}{C}.', 1993, 1),
+  card('Command Tower', 'Land', [], 0, "{T}: Add one mana of any color in your commander's color identity.", 2011, 2),
+  card('Breeding Pool', 'Land — Forest Island', [], 0, '({T}: Add {G} or {U}.)\nAs Breeding Pool enters, you may pay 2 life. If you don\'t, it enters tapped.', 2005, 400),
+  card('Teferi, Hero of Dominaria', 'Legendary Planeswalker — Teferi', ['W', 'U'], 5, '+1: Draw a card. At the beginning of the next end step, untap up to two lands.\n−3: Put target nonland permanent into its owner\'s library third from the top.', 2018, 2200),
+  card('Tarmogoyf', 'Creature — Lhurgoyf', ['G'], 2, "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.", 2007, 5000, { power: '*', toughness: '1+*' }),
+  card("Death's Shadow", 'Creature — Avatar', ['B'], 1, "Death's Shadow gets -X/-X, where X is your life total.", 2016, 9000, { power: '13', toughness: '13' }),
+  card('Llanowar Elves', 'Creature — Elf Druid', ['G'], 1, '{T}: Add {G}.', 1993, 350, { power: '1', toughness: '1' }),
+  card('Birds of Paradise', 'Creature — Bird', ['G'], 1, 'Flying\n{T}: Add one mana of any color.', 1993, 450, { power: '0', toughness: '1', keywords: ['Flying'] }),
+  card('Serra Angel', 'Creature — Angel', ['W'], 5, 'Flying\nVigilance', 1993, 6000, { power: '4', toughness: '4', keywords: ['Flying', 'Vigilance'] }),
+  card('Baneslayer Angel', 'Creature — Angel', ['W'], 5, 'Flying, first strike, lifelink, protection from Demons and from Dragons', 2009, 2600, { power: '5', toughness: '5', keywords: ['Flying', 'First strike', 'Lifelink'] }),
+  card('Shivan Dragon', 'Creature — Dragon', ['R'], 6, 'Flying\n{R}: Shivan Dragon gets +1/+0 until end of turn.', 1993, 7000, { power: '5', toughness: '5', keywords: ['Flying'] }),
+  card('Goblin Guide', 'Creature — Goblin Scout', ['R'], 1, 'Haste\nWhenever Goblin Guide attacks, defending player reveals the top card of their library. If it\'s a land card, that player puts it into their hand.', 2009, 4000, { power: '2', toughness: '2', keywords: ['Haste'] }),
+  card('Snapcaster Mage', 'Creature — Human Wizard', ['U'], 2, 'Flash\nWhen Snapcaster Mage enters, target instant or sorcery card in your graveyard gains flashback until end of turn.', 2011, 800, { power: '2', toughness: '1', keywords: ['Flash'] }),
+  card('Wurmcoil Engine', 'Artifact Creature — Phyrexian Wurm', [], 6, 'Deathtouch, lifelink\nWhen Wurmcoil Engine dies, create a 3/3 colorless Phyrexian Wurm artifact creature token with deathtouch and another 3/3 colorless Phyrexian Wurm artifact creature token with lifelink.', 2011, 650, { power: '6', toughness: '6', keywords: ['Deathtouch', 'Lifelink'] }),
+  {
+    name: 'Delver of Secrets // Insectile Aberration', cmc: 1, first_year: 2011, edhrec_rank: 3500,
+    keywords: ['Transform', 'Flying'],
+    card_faces: [
+      { name: 'Delver of Secrets', type_line: 'Creature — Human Wizard', colors: ['U'], power: '1', toughness: '1', oracle_text: 'At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform Delver of Secrets.' },
+      { name: 'Insectile Aberration', type_line: 'Creature — Human Insect', colors: ['U'], power: '3', toughness: '2', oracle_text: 'Flying' }
+    ]
+  }
+];

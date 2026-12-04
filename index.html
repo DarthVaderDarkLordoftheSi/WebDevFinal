@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spellseer — the Magic card guesser</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>Spellseer</h1>
+    <p class="tagline">Think of any Magic: The Gathering card. I'll ask questions until I guess it.</p>
+    <span class="version">v0.1 prototype</span>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <details id="test-panel" class="panel">
+        <summary>Test panel: skip phase 1 with checkboxes</summary>
+        <form id="test-form">
+          <fieldset>
+            <legend>Colors</legend>
+            <label><input type="checkbox" name="color" value="W"> White</label>
+            <label><input type="checkbox" name="color" value="U"> Blue</label>
+            <label><input type="checkbox" name="color" value="B"> Black</label>
+            <label><input type="checkbox" name="color" value="R"> Red</label>
+            <label><input type="checkbox" name="color" value="G"> Green</label>
+            <label><input type="checkbox" name="colorless"> Colorless</label>
+            <label class="option"><input type="checkbox" name="exact" checked> Exactly these colors</label>
+          </fieldset>
+          <fieldset>
+            <legend>Card types (all checked types must apply)</legend>
+            <label><input type="checkbox" name="type" value="creature"> Creature</label>
+            <label><input type="checkbox" name="type" value="instant"> Instant</label>
+            <label><input type="checkbox" name="type" value="sorcery"> Sorcery</label>
+            <label><input type="checkbox" name="type" value="artifact"> Artifact</label>
+            <label><input type="checkbox" name="type" value="enchantment"> Enchantment</label>
+            <label><input type="checkbox" name="type" value="land"> Land</label>
+            <label><input type="checkbox" name="type" value="planeswalker"> Planeswalker</label>
+            <label><input type="checkbox" name="type" value="legendary"> Legendary</label>
+          </fieldset>
+          <button type="submit" class="btn">Start from these</button>
+        </form>
+      </details>
+
+      <div id="error" class="error" role="alert" hidden></div>
+
+      <div id="screen-start" class="screen">
+        <h2>Think of a card…</h2>
+        <p>Any card. A Commander staple, an old common, a planeswalker. Got one?</p>
+        <button id="start-btn" class="btn btn-primary">I've got one, start</button>
+      </div>
+
+      <div id="screen-question" class="screen" hidden>
+        <p class="meta"><span id="question-number"></span><span id="cards-left"></span></p>
+        <h2 id="question-text" aria-live="polite"></h2>
+        <div class="answers" role="group" aria-label="Answers">
+          <button class="btn btn-answer" data-answer="yes">Yes <kbd>Y</kbd></button>
+          <button class="btn btn-answer" data-answer="probably">Probably <kbd>P</kbd></button>
+          <button class="btn btn-answer" data-answer="dontKnow">Don't know <kbd>D</kbd></button>
+          <button class="btn btn-answer" data-answer="probablyNot">Probably not <kbd>O</kbd></button>
+          <button class="btn btn-answer" data-answer="no">No <kbd>N</kbd></button>
+        </div>
+        <p class="hint">Not sure? "Don't know" is always safe.</p>
+        <button class="btn btn-quiet undo-btn">Undo <kbd>U</kbd></button>
+      </div>
+
+      <div id="screen-guess" class="screen" hidden>
+        <div class="guess">
+          <img id="guess-img" class="card-img" alt="">
+          <div>
+            <p id="guess-line" class="guess-line" aria-live="polite"></p>
+            <p>Is this your card?</p>
+            <div class="answers">
+              <button class="btn btn-primary" id="guess-yes">Yes! <kbd>Y</kbd></button>
+              <button class="btn" id="guess-no">No <kbd>N</kbd></button>
+            </div>
+            <button class="btn btn-quiet undo-btn">Undo <kbd>U</kbd></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="screen-end" class="screen" hidden>
+        <div class="guess">
+          <img id="end-img" class="card-img" alt="" hidden>
+          <div>
+            <h2 id="end-title"></h2>
+            <p id="end-text"></p>
+            <div class="answers">
+              <button class="btn btn-primary" id="again-btn">Play again</button>
+              <button class="btn btn-quiet undo-btn">Undo <kbd>U</kbd></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <details id="thinking" class="panel" open>
+        <summary>How I'm thinking</summary>
+        <dl class="facts">
+          <dt>Stage</dt><dd id="t-stage"></dd>
+          <dt>Cards left</dt><dd id="t-total"></dd>
+          <dt>API calls</dt><dd id="t-api"></dd>
+          <dt>Scryfall query</dt><dd><code id="t-query"></code></dd>
+        </dl>
+        <h3>Questions I considered</h3>
+        <table class="candidates">
+          <thead><tr><th>Question</th><th>"Yes" share</th></tr></thead>
+          <tbody id="t-candidates"></tbody>
+        </table>
+        <h3>Notes</h3>
+        <ul id="t-notes" class="notes"></ul>
+        <h3>Your answers</h3>
+        <ol id="t-log" class="log"></ol>
+      </details>
+    </section>
+
+    <aside class="sidebar" aria-label="Top guesses">
+      <h2>Top guesses</h2>
+      <p id="top-note" class="hint"></p>
+      <ol id="top-list" class="top-list"></ol>
+    </aside>
+  </main>
+
+  <footer class="site-footer">
+    Card data and images from <a href="https://scryfall.com">Scryfall</a>.
+    Not affiliated with Wizards of the Coast. Portions of the materials used are property of Wizards of the Coast.
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
