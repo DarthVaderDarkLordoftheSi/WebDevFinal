@@ -24,6 +24,8 @@ Scryfall does the narrowing, so the game logic only has to choose the next quest
 
 ## 2. Game flow
 
+**Overall shape: broad to specific.** The game starts with easy hard-coded questions (color, type, legality). As the pool shrinks, it moves to narrower questions generated from templates (section 3.5), such as a specific set, subtype or exact stats. This also fits the math: only broad questions can split 30,000 cards evenly, while a narrow question like "Was it in Modern Horizons 2?" can split a 40-card pool in half.
+
 ### Phase 1: built-in properties (no API calls)
 
 Phase 1 covers **color, card type and format legality**. Players can answer these questions confidently, and each answer is a clean yes/no.
@@ -143,7 +145,45 @@ Check that this fallback finds the same cards as the local test.
 - **Groups:** tag related questions (for example `group: "legality"`). After two "Don't know" answers in the same group, skip the rest of that group.
 - Show it in the "How I'm thinking" panel: "Skipped: you weren't sure."
 
-### 3.5 Color vs. color identity (open decision)
+### 3.5 Question templates (narrow questions)
+
+A template is one definition with a slot for a value. Swap in any set, subtype, keyword or number, and it produces a normal question that scoring, caching and the panel handle unchanged.
+
+```js
+{
+  id: "set",
+  text: v => `Has your card ever been printed in ${v.name}?`,
+  query: v => `in:${v.code}`,
+  values: pool => uniqueSets(pool),   // where the values come from
+  remoteOnly: true                    // see below
+}
+```
+
+When a template is expanded, each value becomes its own question with an id like `set:mh2`, `subtype:elf` or `kw:flying`. Once a value has been asked, it goes into `asked` like any other question.
+
+**Values come from the current pool, not fixed lists.** Instead of choosing from all ~700 sets, only offer values that actually appear among the cards still in the running:
+
+- **Local mode:** use the pool you already have.
+- **Remote mode:** use the `data` page from the current query (the 175 most popular matching cards). It's a sample, but it's free.
+- **Extractors:** `uniqueSets(pool)` (`card.set` / `card.set_name`), `uniqueSubtypes(pool)` (the part of the type line after "—"), and `uniqueKeywords(pool)` (`card.keywords`).
+- Keep the 5–10 values whose share of the sample is closest to 50%, then score them as normal.
+
+So "Is it an Elf?" never has to be written by hand. The template produces it whenever Elves are actually in the pool.
+
+| Template | Question | Query | Local test? |
+|---|---|---|---|
+| Set | "Has it ever been printed in {set}?" | `in:CODE` | No (remote only) |
+| Subtype | "Is it a {type}?" | `t:TYPE` | Yes, from the type line |
+| Keyword | "Does it have {keyword}?" | `keyword:"KW"` | Yes, from `card.keywords` |
+| Exact mana value | "Is its mana value exactly {n}?" | `mv=N` | Yes, from `card.cmc` |
+| Exact P/T | "Is it a {p}/{t}?" | `pow=P tou=T` | Yes, from the face helpers |
+| Era | "Was it printed before {year}?" | `year<YEAR` | No (remote only) |
+
+**Sets need the API even in local mode.** With `unique=cards`, each pool card holds one printing, but `in:CODE` matches a card if *any* of its printings is in the set, so the local pool can't answer it. Mark set templates `remoteOnly`. In local mode, count the few best set values with API calls. The pool is small, so only a handful of values are worth checking. Check in the Scryfall search bar that `in:` works this way first.
+
+**When templates start appearing:** let scoring decide. Include template questions as candidates from phase 2 onward, and they'll win naturally once the pool is small enough for a narrow question to split it well. If you'd rather keep explicit phases, add them once the pool is under ~2,000 cards.
+
+### 3.6 Color vs. color identity (open decision)
 
 Breeding Pool's color is colorless, but its identity is green-blue, so players often answer "green." Pick one:
 
@@ -291,19 +331,20 @@ Accessibility and polish:
 1. **Deploy first.** Put a placeholder `index.html` on GitHub Pages (Settings → Pages → `main`, root) and confirm the live URL works. Redeploy with every milestone.
 2. **Scryfall wrapper:** queue, delay, caches, and 404 → 0. Test it on the live site with `count("t:creature")`.
 3. **Check syntax in the Scryfall search bar:** how `*` P/T behaves (3.3), whether `~` works in `o:` searches, and that the OR groups return what you expect.
-4. **Phase-1 bank:** color, type and legality questions with fixed order and skip rules. Pick color vs. identity (3.5).
+4. **Phase-1 bank:** color, type and legality questions with fixed order and skip rules. Pick color vs. identity (3.6).
 5. **Phase-1 flow + batch query**, tested in the console.
 6. **Minimal UI** wired to the game. **This is the first playable version; push it live.**
-7. **Phase-2 bank:** generated P/T and mana value thresholds, the `*` gate, and keywords/subtypes/rules text, with precomputed `baseSplit` values.
+7. **Phase-2 bank:** generated P/T and mana value thresholds, the `*` gate, and hard-coded rules-text questions, with precomputed `baseSplit` values.
 8. **Split scoring + remote mode.**
 9. **Local mode** at ≤ 175 cards.
-10. **Guessing:** guess logic, wrong-guess exclusion, result screen.
-11. **Top-10 sidebar.**
-12. **Robustness pass:** errors, disabled buttons while loading, Undo, soft answers, "Don't know" groups, the stumped flow.
-13. **"How I'm thinking" panel + debug mode + README.**
-14. **Styling and accessibility.**
-15. **Grow the question bank** (60+). Play a lot and add questions wherever the game gets stuck.
-16. **Record a backup demo video** of the live site.
+10. **Question templates** (3.5): subtype, keyword and exact-stat templates first (local tests), then set and era templates (remote only).
+11. **Guessing:** guess logic, wrong-guess exclusion, result screen.
+12. **Top-10 sidebar.**
+13. **Robustness pass:** errors, disabled buttons while loading, Undo, soft answers, "Don't know" groups, the stumped flow.
+14. **"How I'm thinking" panel + debug mode + README.**
+15. **Styling and accessibility.**
+16. **Grow the question bank** (60+). Play a lot and add questions wherever the game gets stuck.
+17. **Record a backup demo video** of the live site.
 
 ## 12. Stretch ideas (only after the build order is done)
 
@@ -323,6 +364,7 @@ Accessibility and polish:
 
 - **External API:** Scryfall's search syntax used as a query language, including OR groups and P/T comparisons.
 - **Algorithms:** binary-search grouped questions, generated threshold questions, split scoring (information-gain style), and the phase 1 → remote → local pipeline.
+- **Data-driven questions:** templates whose values come from the current pool, so set, subtype and keyword questions are generated rather than hard-coded. Show this in the panel, e.g. "Generated from pool: Is it a Merfolk? (48% split)".
 - **Async engineering:** a rate-limited queue, two-level caching (Map + localStorage), `async/await`, and ES modules.
 - **Visible evidence:** the top-10 sidebar and the "How I'm thinking" panel let graders watch the algorithm work.
 - **Tools:** the contradiction explainer and debug mode.
@@ -345,6 +387,8 @@ Accessibility and polish:
 
 ## 14. Open decisions
 
-- **Color vs. color identity** for color questions (3.5).
+- **Color vs. color identity** for color questions (3.6).
 - **Scryfall query for `*` P/T** (3.3): which syntax works, or use the fallback.
+- **Set templates:** check that `in:CODE` matches cards with any printing in that set (3.5).
+- **When templates start appearing:** scoring decides from phase 2 on, or an explicit threshold such as a pool under ~2,000 cards.
 - **Top-10 during phase 1:** keep the placeholder (no calls), or make one call per answer to keep it updated.
