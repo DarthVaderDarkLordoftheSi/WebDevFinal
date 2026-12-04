@@ -30,9 +30,9 @@ const LIKELIHOOD = {
 
 const DEFAULTS = {
   localLimit: 175,       // one Scryfall page; at or below this the pool is downloaded
-  maxQuestions: 30,      // after this the game must guess
+  maxQuestions: 40,      // safety cap: after this the game must guess
   maxWrongGuesses: 5,
-  guessConfidence: 0.6,  // guess as soon as one card reaches this probability
+  guessConfidence: 0.6,  // keep asking until one card reaches this probability
   maxYearQuestions: 4,
   firstYear: 1993
 };
@@ -66,6 +66,7 @@ function newState(rng, opts) {
     landMana: { ...newColorSearch(), anyColor: null, multi: 'skip' },
     type: { answers: {} },
     year: { lo: opts.firstYear, hi: new Date().getFullYear() + 1, asked: 0, done: false },
+    yearMatches: {},        // local mode: year question id → names of pool cards it matches
     constraints: [],        // { id, query, positive, soft, ignored }
     excludedNames: [],      // wrong guesses made in remote mode
     asked: [],              // question ids already used
@@ -298,14 +299,25 @@ export class Game {
         this.addConstraint(id, q, answer);
         if (!(await this.refresh())) return;
       }
-    } else if (!dontKnow) {
-      // Local mode: shift each card's likelihood instead of removing cards.
-      const [ifMatch, ifNot] = LIKELIHOOD[answer];
-      s.weights = s.weights.map((w, i) => w * (q.test(s.pool[i]) ? ifMatch : ifNot));
-      const total = sum(s.weights);
-      if (total > 0) s.weights = s.weights.map(w => w / total);
+    } else {
+      if (q.category === 'year') this.applyYearAnswer(id, answer);
+      if (!dontKnow) this.updateWeights(id, q, answer);
     }
     await this.advance();
+  }
+
+  /**
+   * Local mode: shift each card's likelihood instead of removing cards.
+   * Year questions have no card test (a card holds one printing), so they
+   * use the names Scryfall returned for that year (see prepareLocalYears).
+   */
+  updateWeights(id, q, answer) {
+    const s = this.state;
+    const test = q.test ?? (card => (s.yearMatches[id] ?? []).includes(card.name));
+    const [ifMatch, ifNot] = LIKELIHOOD[answer];
+    s.weights = s.weights.map((w, i) => w * (test(s.pool[i]) ? ifMatch : ifNot));
+    const total = sum(s.weights);
+    if (total > 0) s.weights = s.weights.map(w => w / total);
   }
 
   addConstraint(id, q, answer) {
@@ -384,13 +396,21 @@ export class Game {
     }
     s.phase = 'scored';
 
+    // Keep asking until one card reaches the confidence threshold (60%).
+    const goal = Math.round(this.opts.guessConfidence * 100);
     if (s.mode === 'local' && this.topConfidence() >= this.opts.guessConfidence) {
-      return this.makeGuess(`One card reached ${Math.round(this.opts.guessConfidence * 100)}% likely.`);
+      return this.makeGuess(`One card reached ${goal}% likely, so I'm guessing.`);
     }
-    const cards = s.mode === 'local' ? s.pool : s.sample;
-    const weights = s.mode === 'local' ? s.weights : s.sample.map(prior);
-    const pick = this.pickScored(cards, weights);
-    if (!pick) return this.makeGuess('No remaining question splits the cards.');
+    const local = s.mode === 'local';
+    const cards = local ? s.pool : s.sample;
+    const weights = local ? s.weights : s.sample.map(prior);
+    const extra = local ? await this.prepareLocalYears() : [];
+    const pick = this.pickScored(cards, weights, extra);
+    if (!pick) {
+      return this.makeGuess(local
+        ? `No question left can raise my confidence to ${goal}%, so I'm guessing early.`
+        : 'No remaining question splits the cards.');
+    }
     const source = s.mode === 'local'
       ? 'Best split of the remaining cards, weighted by likelihood.'
       : `Best split, estimated from the ${cards.length} most popular matches.`;
@@ -402,14 +422,43 @@ export class Game {
     this.state.notes.push(note);
   }
 
+  /** Cut years to try: 30%, 50% and 70% of the way through the current range. */
+  yearCuts() {
+    const s = this.state;
+    const y = s.year;
+    if (y.done || y.asked >= this.opts.maxYearQuestions || y.hi - y.lo <= 2) return [];
+    const span = y.hi - y.lo;
+    return [...new Set([0.3, 0.5, 0.7].map(f => y.lo + Math.round(span * f)))]
+      .filter(yr => yr > y.lo && yr < y.hi && !s.asked.includes(`year:${yr}`));
+  }
+
+  /**
+   * Local mode: year questions can still help, but a local card holds only
+   * one printing. So for each cut year, ask Scryfall which pool cards were
+   * first printed before it (one search each, cached), and give the question
+   * a test based on those names. Returns question objects for pickScored.
+   */
+  async prepareLocalYears() {
+    const s = this.state;
+    const base = buildQuery(s);
+    const questions = [];
+    for (const yr of this.yearCuts()) {
+      const id = `year:${yr}`;
+      if (!s.yearMatches[id]) {
+        const result = await this.api.search(`${base} (year<${yr})`);
+        s.yearMatches[id] = result.cards.map(c => c.name);
+      }
+      const names = s.yearMatches[id];
+      questions.push({ ...questionFromId(id), test: card => names.includes(card.name) });
+    }
+    return questions;
+  }
+
   /** Tries a few first-print years and keeps the one closest to a 50/50 split. */
   async pickYearQuestion() {
     const s = this.state;
     const y = s.year;
-    if (y.done || y.asked >= this.opts.maxYearQuestions || y.hi - y.lo <= 2) return null;
-    const span = y.hi - y.lo;
-    const years = [...new Set([0.3, 0.5, 0.7].map(f => y.lo + Math.round(span * f)))]
-      .filter(yr => yr > y.lo && yr < y.hi && !s.asked.includes(`year:${yr}`));
+    const years = this.yearCuts();
     const base = buildQuery(s);
     const scored = [];
     for (const yr of years) {
@@ -426,8 +475,9 @@ export class Game {
   /**
    * Scores every candidate question by how evenly it splits the cards'
    * total weight, then picks randomly among the best few so games vary.
+   * @param {object[]} extra additional questions (local-mode year questions)
    */
-  pickScored(cards, weights) {
+  pickScored(cards, weights, extra = []) {
     const s = this.state;
     const total = sum(weights);
     if (!cards.length || !total) return null;
@@ -437,12 +487,16 @@ export class Game {
       (s.starPT === true && PT_THRESHOLD_PREFIXES.some(p => q.id.startsWith(p)));
 
     const scored = [];
-    for (const q of scoredCandidates(cards)) {
+    // A question is useless if almost everything (or almost nothing) says Yes.
+    // Local splits are exact, so even a 0.5% slice is worth asking about when
+    // nothing better is left; remote splits are estimates from a sample.
+    const floor = s.mode === 'local' ? 0.005 : 0.02;
+    for (const q of [...extra, ...scoredCandidates(cards)]) {
       if (blocked(q)) continue;
       let yesWeight = 0;
       cards.forEach((card, i) => { if (q.test(card)) yesWeight += weights[i]; });
       const split = yesWeight / total;
-      if (split < 0.02 || split > 0.98) continue;
+      if (split < floor || split > 1 - floor) continue;
       scored.push({ id: q.id, text: q.text, split, score: Math.abs(0.5 - split) });
     }
     scored.sort((a, b) => a.score - b.score);
@@ -529,6 +583,7 @@ export class Game {
       questionsAsked: s.questionCount,
       total: s.total,
       confidence: s.mode === 'local' ? this.topConfidence() : null,
+      guessAt: this.opts.guessConfidence,
       top: ranked.slice(0, 10),
       guess: s.guess,
       guessLine: s.guess ? formatGuess(s.guess, s.wrongGuesses.length > 0) : null,

@@ -27,7 +27,7 @@ node tests/play-test.mjs
 3. **Scored questions.** Every candidate question gets a "Yes share", and the game asks one of the questions closest to 50/50. Keyword and subtype questions are **generated from the cards still in the running**, not written by hand.
    - **Remote mode** (more than 175 matches): each answer becomes part of the Scryfall query. Splits are estimated from the 175 most popular matches, which come back free with every search.
    - **Local mode** (175 or fewer): the whole pool is downloaded once. Answers now shift each card's probability instead of removing cards (a simple Bayesian update), so one wrong answer doesn't lose the card.
-4. **Guess** once a card reaches 60% likelihood: "I think it's X. I'm 78% confident." Each card starts with a popularity prior from its EDHREC rank.
+4. **Guess** only once a card reaches 60% likelihood: "I think it's X. I'm 78% confident." Until then it keeps asking, including first-print year questions in local mode (Scryfall says which remaining cards match each cut year). It guesses below 60% only if no question is left that could help, or after 40 questions. Each card starts with a popularity prior from its EDHREC rank, and the current confidence is shown under each question.
 
 The **How I'm thinking** panel shows the live Scryfall query, the questions considered and their splits, API call counts, and notes on every decision. The **Top guesses** sidebar shows the most likely cards with images.
 

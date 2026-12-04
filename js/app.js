@@ -85,6 +85,7 @@ function render() {
     $('question-number').textContent = `Question ${v.questionNumber}`;
     $('cards-left').textContent = v.total ? `≈ ${v.total.toLocaleString()} cards left` : '';
     $('question-text').textContent = v.question;
+    $('confidence').textContent = v.confidence === null ? '' : `Top card ${pct(v.confidence)} likely (I guess at ${pct(v.guessAt)})`;
   }
 
   renderSidebar(v);
@@ -127,6 +128,9 @@ function renderSidebar(v) {
 function renderThinking(v) {
   $('t-stage').textContent = started ? STAGE_LABELS[v.phase] + MODE_LABELS[v.mode] : 'Not started';
   $('t-total').textContent = v.total === null ? 'Unknown until the first search' : v.total.toLocaleString();
+  $('t-conf').textContent = v.confidence === null
+    ? `Not measured until 175 or fewer cards remain. I keep asking until one card is ${pct(v.guessAt)} likely.`
+    : `${pct(v.confidence)} for the top card. I keep asking until it reaches ${pct(v.guessAt)}.`;
   $('t-api').textContent = `${scryfall.stats.requests} requests this session, ${scryfall.stats.cacheHits} answered from cache`;
   $('t-query').textContent = v.query;
 

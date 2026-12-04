@@ -52,7 +52,7 @@
       </div>
 
       <div id="screen-question" class="screen" hidden>
-        <p class="meta"><span id="question-number"></span><span id="cards-left"></span></p>
+        <p class="meta"><span id="question-number"></span><span id="cards-left"></span><span id="confidence"></span></p>
         <h2 id="question-text" aria-live="polite"></h2>
         <div class="answers" role="group" aria-label="Answers">
           <button class="btn btn-answer" data-answer="yes">Yes <kbd>Y</kbd></button>
@@ -99,6 +99,7 @@
         <dl class="facts">
           <dt>Stage</dt><dd id="t-stage"></dd>
           <dt>Cards left</dt><dd id="t-total"></dd>
+          <dt>Confidence</dt><dd id="t-conf"></dd>
           <dt>API calls</dt><dd id="t-api"></dd>
           <dt>Scryfall query</dt><dd><code id="t-query"></code></dd>
         </dl>
